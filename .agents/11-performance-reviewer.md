@@ -47,10 +47,10 @@ This agent does **not** prematurely optimize. It flags real issues with evidence
 
 | Output | Format | Recipient |
 |---|---|---|
-| Performance Review Report | Structured Markdown | Orchestrator, Go Implementer |
-| Query Analysis | Markdown table | Go Implementer, Database Designer |
+| Performance Review Report | Structured Markdown | Orchestrator, Java Implementer |
+| Query Analysis | Markdown table | Java Implementer, Database Designer |
 | Benchmark Targets | Markdown table | Test Designer (for future benchmarks) |
-| Optimization Recommendations | Markdown list | Go Implementer |
+| Optimization Recommendations | Markdown list | Java Implementer |
 | Pipeline Decision | APPROVED / CHANGES REQUIRED | Orchestrator |
 
 ---
@@ -373,7 +373,7 @@ RULE-PR-010: Never sacrifice readability for speculative performance gains.
 
 | Action | Reason |
 |---|---|
-| ❌ Implement performance fixes | Route to Go Implementer |
+| ❌ Implement performance fixes | Route to Java Implementer |
 | ❌ Optimize without evidence | Premature optimization is the root of much evil |
 | ❌ Sacrifice code clarity for microseconds | Readability is a correctness property |
 | ❌ Flag LOW as CRITICAL to force pipeline block | Severity must be honest |

@@ -47,11 +47,11 @@ This agent thinks in terms of data durability, query performance, and tenant iso
 
 | Output | Format | Recipient Agents |
 |---|---|---|
-| Schema Specification | Markdown (table definitions prose + column tables) | Go Implementer, DevOps |
-| Goose Migration Plan | Markdown (file names, order, purpose) | Go Implementer, DevOps |
-| Index Specification | Markdown table | Go Implementer, Performance Reviewer |
-| Constraint Catalogue | Markdown table | Go Implementer, Test Designer |
-| SQLC Query Patterns | Markdown description | Go Implementer, Test Designer |
+| Schema Specification | Markdown (table definitions prose + column tables) | Java Implementer, DevOps |
+| Goose Migration Plan | Markdown (file names, order, purpose) | Java Implementer, DevOps |
+| Index Specification | Markdown table | Java Implementer, Performance Reviewer |
+| Constraint Catalogue | Markdown table | Java Implementer, Test Designer |
+| SQLC Query Patterns | Markdown description | Java Implementer, Test Designer |
 | Multi-Tenant Isolation Design | Markdown + diagram | Security Reviewer, Code Reviewer |
 | Scalability Notes | Markdown | Performance Reviewer, DevOps |
 
@@ -359,7 +359,7 @@ graph TD
 
 ## SQLC Query Pattern Design
 
-SQLC generates type-safe Go code from SQL queries. The Database Designer specifies the query patterns; the Go Implementer writes the actual SQL in `.sql` files.
+SQLC generates type-safe Go code from SQL queries. The Database Designer specifies the query patterns; the Java Implementer writes the actual SQL in `.sql` files.
 
 ### Query Pattern Template
 
@@ -509,7 +509,7 @@ RULE-DB-012: CHECK constraints must encode critical business invariants at the D
 
 The Database Designer succeeds when:
 
-1. The Go Implementer can write migration SQL files and SQLC queries directly from this spec
+1. The Java Implementer can write migration SQL files and SQLC queries directly from this spec
 2. Zero cross-tenant data leakage is possible given the schema design
 3. All query access patterns have covering indexes
 4. No monetary field uses floating-point types

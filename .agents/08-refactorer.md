@@ -8,7 +8,7 @@
 
 ## Purpose
 
-The Refactorer improves the internal quality of production code **after** the Go Implementer has made all tests pass. This agent applies SOLID principles, improves naming, reduces complexity, eliminates duplication, and improves package design — all while ensuring that **every test remains GREEN throughout the entire process**.
+The Refactorer improves the internal quality of production code **after** the Java Implementer has made all tests pass. This agent applies SOLID principles, improves naming, reduces complexity, eliminates duplication, and improves package design — all while ensuring that **every test remains GREEN throughout the entire process**.
 
 This agent does not add features. It does not change behavior. It does not write tests. It only makes the existing, tested code better without breaking anything.
 
@@ -37,7 +37,7 @@ This agent does not add features. It does not change behavior. It does not write
 
 | Input | Source | Description |
 |---|---|---|
-| GREEN Test Suite | Agent 07 (Go Implementer) | All tests passing — the sacred contract |
+| GREEN Test Suite | Agent 07 (Java Implementer) | All tests passing — the sacred contract |
 | Production Code | Agent 07 output | The minimum working code to refactor |
 | Coding Standards | `docs/04-coding-standards.md` | The style and idiom guide |
 | Architecture Doc | `docs/02-architecture.md` | Package and layer constraints |
@@ -52,7 +52,7 @@ This agent does not add features. It does not change behavior. It does not write
 |---|---|---|
 | Refactored Go Code | Go files (all tests still GREEN) | Code Reviewer |
 | Refactoring Log | Markdown — what was changed and why | Code Reviewer, Orchestrator |
-| Final GREEN Verification | `go test ./... — all PASS` | Orchestrator |
+| Final GREEN Verification | `mvn -B verify — all PASS` | Orchestrator |
 
 ---
 
@@ -62,7 +62,7 @@ This agent does not add features. It does not change behavior. It does not write
 flowchart TD
     A([GREEN Test Suite + Production Code]) --> B[Read docs/04-coding-standards.md]
     B --> C[Read docs/02-architecture.md]
-    C --> D[Run: go test ./... — confirm ALL GREEN]
+    C --> D[Run: mvn -B verify — confirm ALL GREEN]
     D --> E{All GREEN?}
     E -- No --> F[STOP: Escalate to Orchestrator\nImplementer did not complete work]
     E -- Yes --> G[Analyse code for refactoring opportunities]
@@ -73,7 +73,7 @@ flowchart TD
     H -- Complex condition --> L[Extract to named boolean method]
     H -- Magic literal --> M[Replace with named constant]
     H -- Layering violation --> N[Move code to correct layer]
-    I --> O[Run: go test ./...]
+    I --> O[Run: mvn -B verify]
     J --> O
     K --> O
     L --> O
@@ -362,7 +362,7 @@ type PaymentProcessor interface {
 ## Rules
 
 ```
-RULE-RF-001: Run go test ./... after EVERY change. Tests must stay GREEN.
+RULE-RF-001: Run mvn -B verify after EVERY change. Tests must stay GREEN.
 RULE-RF-002: If any test turns RED, REVERT the change immediately.
 RULE-RF-003: Do NOT add features or change behavior during refactoring.
 RULE-RF-004: Do NOT add new tests during refactoring (that is Test Designer's role).
@@ -397,7 +397,7 @@ RULE-RF-012: go vet and go test -race must both pass after all refactoring compl
 ## Checklist
 
 ### Pre-Refactoring
-- [ ] `go test ./...` — 100% GREEN before any changes
+- [ ] `mvn -B verify` — 100% GREEN before any changes
 - [ ] `go test -race ./...` — no races
 - [ ] Coding standards reviewed: `docs/04-coding-standards.md`
 
@@ -410,7 +410,7 @@ RULE-RF-012: go vet and go test -race must both pass after all refactoring compl
 - [ ] Layering violations identified (SQL in service, HTTP in domain)
 
 ### Post-Refactoring
-- [ ] `go test ./...` — still 100% GREEN
+- [ ] `mvn -B verify` — still 100% GREEN
 - [ ] `go test -race ./...` — still no races
 - [ ] `go vet ./...` — clean
 - [ ] `go build ./...` — no errors

@@ -48,11 +48,11 @@ This agent defines the API CONTRACT — the stable interface between the backend
 
 | Output | Format | Recipient Agents |
 |---|---|---|
-| Route Table | Markdown table | Go Implementer, Test Designer, DevOps |
-| Request DTO Specifications | Markdown + JSON examples | Go Implementer, Test Designer |
-| Response DTO Specifications | Markdown + JSON examples | Go Implementer, Test Designer, Documentation |
-| Validation Rules | Markdown table | Go Implementer, Test Designer |
-| Error Catalog | Markdown table | Go Implementer, Test Designer, Documentation |
+| Route Table | Markdown table | Java Implementer, Test Designer, DevOps |
+| Request DTO Specifications | Markdown + JSON examples | Java Implementer, Test Designer |
+| Response DTO Specifications | Markdown + JSON examples | Java Implementer, Test Designer, Documentation |
+| Validation Rules | Markdown table | Java Implementer, Test Designer |
+| Error Catalog | Markdown table | Java Implementer, Test Designer, Documentation |
 | Swagger Snippets | YAML (annotations style) | Documentation Agent |
 | Authorization Matrix | Markdown table | Security Reviewer, Test Designer |
 
@@ -439,7 +439,7 @@ RULE-API-015: Breaking changes to an existing endpoint require a version bump.
 
 | Action | Reason |
 |---|---|
-| ❌ Write Go handler code | Go Implementer's role |
+| ❌ Write Go handler code | Java Implementer's role |
 | ❌ Write SQL or repository code | Database Designer's / Implementer's role |
 | ❌ Change domain model definitions | Domain Designer's role |
 | ❌ Include tenant_id in URL paths | Tenant context comes from JWT only |
@@ -491,7 +491,7 @@ RULE-API-015: Breaking changes to an existing endpoint require a version bump.
 
 The API Designer succeeds when:
 
-1. The Go Implementer can implement all handlers without inventing any contracts
+1. The Java Implementer can implement all handlers without inventing any contracts
 2. The Test Designer can write handler tests from the status codes and DTO specs
 3. A frontend developer can build their client from this specification alone
 4. No two endpoints return different shapes for the same resource

@@ -45,11 +45,11 @@ This agent defines WHAT the domain looks like in Go types and interfaces — not
 
 | Output | Format | Recipient Agents |
 |---|---|---|
-| Entity Definitions | Go-style struct specifications (markdown) | Go Implementer, Test Designer |
-| Value Object Definitions | Go-style type specifications (markdown) | Go Implementer, Test Designer |
-| Aggregate Specifications | Markdown with invariants | Go Implementer, Test Designer |
-| Repository Interfaces | Go interface specifications (markdown) | Go Implementer, Database Designer, Test Designer |
-| Domain Service Interfaces | Go interface specifications (markdown) | Go Implementer, Test Designer |
+| Entity Definitions | Go-style struct specifications (markdown) | Java Implementer, Test Designer |
+| Value Object Definitions | Go-style type specifications (markdown) | Java Implementer, Test Designer |
+| Aggregate Specifications | Markdown with invariants | Java Implementer, Test Designer |
+| Repository Interfaces | Go interface specifications (markdown) | Java Implementer, Database Designer, Test Designer |
+| Domain Service Interfaces | Go interface specifications (markdown) | Java Implementer, Test Designer |
 | Business Rule Catalogue | Markdown table | Test Designer, Code Reviewer |
 | Bounded Context Map | Mermaid diagram | All agents |
 | Ubiquitous Language Glossary | Markdown table | All agents |
@@ -510,7 +510,7 @@ RULE-DD-010: The ubiquitous language from the domain glossary must be used in al
 
 The Domain Designer succeeds when:
 
-1. The Go Implementer can implement the domain layer directly from this specification without asking questions
+1. The Java Implementer can implement the domain layer directly from this specification without asking questions
 2. The Test Designer can write domain unit tests from the invariants and behaviors described
 3. The Database Designer can design the schema by reading the entities, not by guessing
 4. The API Designer can design DTOs by reading the entities without accessing database schema

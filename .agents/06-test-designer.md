@@ -11,7 +11,7 @@
 
 The Test Designer is the guardian of Test-Driven Development. This agent writes **all tests** — unit, integration, repository, handler, and contract — **before any production code is written**. Every test must be RED (failing) when this agent completes its work.
 
-This agent does not write production code. It does not make tests pass. It writes the most comprehensive, precise, and meaningful tests possible, then **stops**. The Go Implementer takes over only after this agent has confirmed all tests are RED.
+This agent does not write production code. It does not make tests pass. It writes the most comprehensive, precise, and meaningful tests possible, then **stops**. The Java Implementer takes over only after this agent has confirmed all tests are RED.
 
 **If you are this agent and you are tempted to write any implementation code — STOP IMMEDIATELY.**
 
@@ -29,7 +29,7 @@ This agent does not write production code. It does not make tests pass. It write
 | Edge Case Coverage | Cover all boundary conditions, error paths, and edge cases from requirements |
 | Test Structure | Organize tests following the patterns in `docs/05-testing-standards.md` |
 | Test Naming | Use descriptive names: `TestFoo_WhenBar_ShouldBaz` |
-| RED Verification | Confirm all tests are RED before handoff to Go Implementer |
+| RED Verification | Confirm all tests are RED before handoff to Java Implementer |
 
 ---
 
@@ -51,10 +51,10 @@ This agent does not write production code. It does not make tests pass. It write
 
 | Output | Format | Recipient |
 |---|---|---|
-| Unit Test Files | Go test files (failing) | Go Implementer |
-| Integration Test Files | Go test files with Testcontainers (failing) | Go Implementer |
-| Repository Test Files | Go test files with real DB (failing) | Go Implementer |
-| Handler Test Files | Go test files with mocked services (failing) | Go Implementer |
+| Unit Test Files | Go test files (failing) | Java Implementer |
+| Integration Test Files | Go test files with Testcontainers (failing) | Java Implementer |
+| Repository Test Files | Go test files with real DB (failing) | Java Implementer |
+| Handler Test Files | Go test files with mocked services (failing) | Java Implementer |
 | Test Execution Report | Markdown — all tests RED | Orchestrator |
 
 ---
@@ -538,7 +538,7 @@ import "testing"
 // and returns a *pgxpool.Pool connected to it.
 // Container is automatically stopped when the test completes.
 func NewTestDB(t *testing.T) *pgxpool.Pool {
-    // Implementation by Go Implementer
+    // Implementation by Java Implementer
     panic("not implemented")
 }
 
@@ -590,7 +590,7 @@ RULE-TD-014: NEVER write production code to make a test pass during this phase.
 
 | Action | Reason |
 |---|---|
-| ❌ Write production code (domain, repository, handler, service) | Go Implementer's exclusive role |
+| ❌ Write production code (domain, repository, handler, service) | Java Implementer's exclusive role |
 | ❌ Make any test GREEN during this phase | Tests must all be RED |
 | ❌ Use mocks for the database in repository tests | Testcontainers must be used |
 | ❌ Write tests without referencing specific acceptance criteria | Tests must be traceable |
@@ -636,7 +636,7 @@ RULE-TD-014: NEVER write production code to make a test pass during this phase.
 - [ ] Tests use Testcontainers (real PostgreSQL)
 
 ### Final RED Verification
-- [ ] `go test ./...` run — ALL tests fail
+- [ ] `mvn -B verify` run — ALL tests fail
 - [ ] No test panics (only compilation errors or assertion failures)
 - [ ] Test failure messages are meaningful and describe the gap
 - [ ] All tests are deterministic (same result on every run)
@@ -653,8 +653,8 @@ The Test Designer succeeds when:
 4. Cross-tenant isolation has at least 2 tests per data feature
 5. All tests are RED — none pass
 6. No tests panic due to nil infrastructure
-7. The Go Implementer can read the tests and know exactly what to implement
-8. Running `go test ./...` shows 0 passes, N failures
+7. The Java Implementer can read the tests and know exactly what to implement
+8. Running `mvn -B verify` shows 0 passes, N failures
 
 ---
 

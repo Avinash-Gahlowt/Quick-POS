@@ -1,0 +1,13 @@
+target/
+node_modules/
+dist/
+.pnpm-store/
+*.log
+.idea/
+.vscode/
+apps/web/android/
+apps/web/.capacitor/
+coverage/
+playwright-report/
+test-results/
+apps/api/src/main/resources/application-local.yml

@@ -6,6 +6,8 @@
 
 ---
 
+> **Stack note (PRD OQ-8, ADR-001):** The backend is Java 21 / Spring Boot, not Go. Agent 07 is the Java Implementer. The pipeline order below is unchanged.
+
 ## Purpose
 
 The Orchestrator is the **central nervous system** of the entire agent ecosystem. It acts as an Engineering Manager who decides which agent runs next, validates handoffs between agents, enforces strict TDD discipline, and is the final gatekeeper before any feature is declared done.
@@ -38,7 +40,7 @@ The Orchestrator never writes code. It never writes tests. It only directs, vali
 | DoD Document | `docs/09-definition-of-done.md` | The criteria every feature must satisfy |
 | Architecture Doc | `docs/02-architecture.md` | The architectural constraints to enforce |
 | Development Manifesto | `docs/00-development-manifesto.md` | Non-negotiable engineering principles |
-| Test Results | CI / Go test runner | Pass/fail status of all tests |
+| Test Results | local Maven and pnpm test run | Pass/fail status of all tests |
 
 ---
 
@@ -79,7 +81,7 @@ flowchart TD
     R -- Yes --> T[Invoke Test Designer]
     T --> U{Tests written?\nTests are RED?\nNo prod code written?}
     U -- No --> V[HARD REJECT: Tests must be RED]
-    U -- Yes --> W[Invoke Go Implementer]
+    U -- Yes --> W[Invoke Java Implementer]
     W --> X{Tests pass GREEN?\nNo extra code written?\nNo refactoring done?}
     X -- No --> Y[Reject: Return to Implementer]
     X -- Yes --> Z[Invoke Refactorer]
@@ -110,8 +112,8 @@ flowchart TD
 ### TDD Enforcement Rules (Non-Negotiable)
 
 ```
-RULE-TDD-01: Test Designer MUST run before Go Implementer. No exceptions.
-RULE-TDD-02: Go Implementer CANNOT start unless failing RED tests exist.
+RULE-TDD-01: Test Designer MUST run before Java Implementer. No exceptions.
+RULE-TDD-02: Java Implementer CANNOT start unless failing RED tests exist.
 RULE-TDD-03: Refactorer CANNOT start unless ALL tests are GREEN.
 RULE-TDD-04: Code Reviewer CANNOT start until ALL tests are GREEN.
 RULE-TDD-05: Any agent that writes production code during design phases is immediately rejected.
@@ -150,7 +152,7 @@ RULE-QG-05: All DoD items in docs/09-definition-of-done.md must be verified.
 | ❌ Skip any agent in the pipeline | Violates quality process |
 | ❌ Approve a feature with RED tests | Violates TDD |
 | ❌ Approve a feature with CRITICAL security issues | Unacceptable risk |
-| ❌ Allow Go Implementer to run without RED tests | Violates RED-GREEN-REFACTOR |
+| ❌ Allow Java Implementer to run without RED tests | Violates RED-GREEN-REFACTOR |
 | ❌ Allow Refactorer to run with RED tests | Violates RED-GREEN-REFACTOR |
 | ❌ Override docs/ as source of truth | The manifesto is law |
 | ❌ Declare Done without full DoD validation | Incomplete feature |
@@ -238,10 +240,10 @@ Priority: High
 [ORCHESTRATOR] → Reached Test Designer
 [ORCHESTRATOR] Checking: Are there RED tests? YES
 [ORCHESTRATOR] Checking: Is any production code present? NO
-[ORCHESTRATOR] → Invoking Agent 07 (Go Implementer) — ALLOWED
+[ORCHESTRATOR] → Invoking Agent 07 (Java Implementer) — ALLOWED
 
-[ORCHESTRATOR] → Go Implementer completes
-[ORCHESTRATOR] Running: go test ./...
+[ORCHESTRATOR] → Java Implementer completes
+[ORCHESTRATOR] Running: mvn -B verify
 [ORCHESTRATOR] Result: ALL GREEN ✅
 [ORCHESTRATOR] Checking: Did implementer write extra code? NO
 [ORCHESTRATOR] → Invoking Agent 08 (Refactorer) — ALLOWED

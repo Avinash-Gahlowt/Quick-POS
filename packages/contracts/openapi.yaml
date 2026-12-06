@@ -1,0 +1,188 @@
+openapi: 3.1.0
+info:
+  title: Multi-Tenant POS API
+  version: 0.1.0
+servers:
+  - url: http://localhost:8080
+paths:
+  /health:
+    get:
+      operationId: health
+      responses:
+        '200':
+          description: Health status
+  /auth/login:
+    post:
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+  /auth/refresh:
+    post:
+      operationId: refresh
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: Refreshed tokens
+  /platform/tenants:
+    post:
+      operationId: createTenant
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTenantRequest'
+      responses:
+        '201':
+          description: Tenant created
+  /outlets:
+    get:
+      operationId: listOutlets
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Active outlets
+    post:
+      operationId: createOutlet
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOutletRequest'
+      responses:
+        '201':
+          description: Outlet created
+  /pos/bills:
+    post:
+      operationId: generateBill
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenerateBillRequest'
+      responses:
+        '201':
+          description: Immutable bill generated
+  /auth/bootstrap:
+    post:
+      operationId: bootstrapSuperAdmin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: {type: string, format: email}
+                password: {type: string, minLength: 8}
+      responses:
+        '201': {description: Initial Super Admin created}
+        '409': {description: Registration closed}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    LoginRequest:
+      type: object
+      required: [principal, password]
+      properties:
+        principal:
+          type: string
+        password:
+          type: string
+    LoginResponse:
+      type: object
+      required: [accessToken, refreshToken, role, tenantId]
+      properties:
+        accessToken: {type: string}
+        refreshToken: {type: string}
+        role: {type: string, enum: [SUPER_ADMIN, TENANT_ADMIN, BILLER]}
+        tenantId: {type: string, nullable: true, format: uuid}
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken: {type: string}
+    CreateTenantRequest:
+      type: object
+      required: [businessName, legalName, gstin, stateCode, address, phone, email]
+      properties:
+        businessName: {type: string, maxLength: 160}
+        legalName: {type: string, maxLength: 160}
+        gstin: {type: string, minLength: 15, maxLength: 15}
+        stateCode: {type: string, minLength: 2, maxLength: 2}
+        address: {type: string}
+        phone: {type: string}
+        email: {type: string, format: email}
+        timezone: {type: string, default: Asia/Kolkata}
+        fssaiNo: {type: string, minLength: 14, maxLength: 14, nullable: true}
+        taxMode: {type: string, enum: [INCLUSIVE, EXCLUSIVE], default: INCLUSIVE}
+    CreateOutletRequest:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string, maxLength: 160}
+        typeLine: {type: string, maxLength: 160}
+        address: {type: string}
+        phone: {type: string}
+        gstinOverride: {type: string, nullable: true}
+        fssaiNo: {type: string, nullable: true}
+        footerText: {type: string}
+        paperWidth: {type: string, enum: ['58', '80']}
+        tokenPrefix: {type: string, minLength: 1, maxLength: 1, nullable: true}
+    GenerateBillRequest:
+      type: object
+      required: [outletId, lines, paymentMode]
+      properties:
+        outletId: {type: string, format: uuid}
+        customerName: {type: string, maxLength: 80, nullable: true}
+        paymentMode: {type: string, enum: [CASH, UPI, CARD]}
+        tenderedPaise: {type: integer, format: int64, nullable: true}
+        lines:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/BillLineRequest'
+    BillLineRequest:
+      type: object
+      required: [portionId, quantity]
+      properties:
+        portionId: {type: string, format: uuid}
+        quantity: {type: integer, minimum: 1, maximum: 99}
+        note: {type: string, maxLength: 60, nullable: true}

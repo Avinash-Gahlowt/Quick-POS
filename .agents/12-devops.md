@@ -603,7 +603,7 @@ RULE-DO-012: Security scan (govulncheck + Trivy) must pass before Docker build.
 
 | Action | Reason |
 |---|---|
-| ❌ Write application business logic | Go Implementer's role |
+| ❌ Write application business logic | Java Implementer's role |
 | ❌ Use :latest tag for base images | Non-deterministic builds |
 | ❌ Run application as root | Security Reviewer requirement |
 | ❌ Commit real secrets to any file | Even .env files must not have real credentials |

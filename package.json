@@ -1,0 +1,10 @@
+{
+  "name": "multi-tenant-pos",
+  "private": true,
+  "packageManager": "pnpm@9.15.4",
+  "scripts": {
+    "test": "pnpm -r test",
+    "build": "pnpm -r build",
+    "quality": "pnpm -r lint && pnpm -r typecheck && pnpm test"
+  }
+}

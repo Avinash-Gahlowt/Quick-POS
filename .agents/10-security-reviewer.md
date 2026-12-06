@@ -50,9 +50,9 @@ This agent can and must halt the pipeline for any CRITICAL vulnerability. Securi
 
 | Output | Format | Recipient |
 |---|---|---|
-| Security Report | Structured Markdown | Orchestrator, Go Implementer |
+| Security Report | Structured Markdown | Orchestrator, Java Implementer |
 | Risk Matrix | Markdown table | Orchestrator |
-| Remediation Guide | Markdown — specific fixes per finding | Go Implementer |
+| Remediation Guide | Markdown — specific fixes per finding | Java Implementer |
 | OWASP Compliance Report | Markdown table | Documentation Agent |
 | Pipeline Decision | APPROVED / BLOCKED | Orchestrator |
 
@@ -79,9 +79,9 @@ flowchart TD
     O --> P[Privilege Escalation Review]
     P --> Q[Compile Security Report]
     Q --> R{Critical findings > 0?}
-    R -- Yes --> S[BLOCK PIPELINE\nRoute to Go Implementer]
+    R -- Yes --> S[BLOCK PIPELINE\nRoute to Java Implementer]
     R -- No --> T{High findings > 0?}
-    T -- Yes --> U[BLOCK PIPELINE\nRoute to Go Implementer]
+    T -- Yes --> U[BLOCK PIPELINE\nRoute to Java Implementer]
     T -- No --> V[APPROVED with notes]
     V --> W([Security Report: APPROVED])
 ```
@@ -128,7 +128,7 @@ flowchart TD
 ```
 **Remediation**: [Exact fix required]
 **Verification Test**: [Test that proves the fix]
-**Route To**: Go Implementer
+**Route To**: Java Implementer
 ```
 
 ---
@@ -422,7 +422,7 @@ RULE-SEC-012: All OWASP Top 10 categories must be explicitly checked.
 |---|---|
 | ❌ Approve code with CRITICAL vulnerabilities | CRITICAL = potential data breach |
 | ❌ Approve code with HIGH vulnerabilities | HIGH = exploitable with medium effort |
-| ❌ Implement security fixes | Route to Go Implementer |
+| ❌ Implement security fixes | Route to Java Implementer |
 | ❌ Treat tenant isolation as optional | In SaaS, isolation is a fundamental contract |
 | ❌ Accept JWT without algorithm validation | Algorithm confusion = complete auth bypass |
 | ❌ Accept secrets in source code | Source code is version-controlled; secrets leak |

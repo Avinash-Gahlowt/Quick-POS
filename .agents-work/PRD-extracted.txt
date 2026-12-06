@@ -1,0 +1,1135 @@
+PRD: Multi-Tenant POS for Cafes &
+Restaurants
+Phase 1: Production Launch | Status: Final v2 | Owner: Product | Build model: Agentic
+development (TDD)
+
+
+1. Overview
+
+1.1 Product summary
+A multi-tenant, cloud-hosted Point-of-Sale and billing system for cafes and restaurants, in
+the style of counter-service chains (e.g. Haldiram's). The company (Super Admin)
+onboards each business as a tenant. Each tenant's Admin manages staff (billers), menu,
+portions, prices and availability. Billers create GST-compliant bills at the billing counter.
+Every bill carries a token number; the customer takes the bill to a separate pickup counter
+and collects food against that token.
+
+
+1.2 Core use case (the flow Phase 1 must nail)
+ 1. Customer orders at the billing counter.
+ 2. Biller adds items and portions, chooses payment mode (Cash / UPI / Card), and
+    generates the bill.
+ 3. System prints a bill with a prominent token number.
+ 4. Customer goes to the food counter and collects the order by showing the token.
+
+The system has no kitchen display and no pickup-counter screen in Phase 1. The printed
+token is the only handoff.
+
+
+1.3 Confirmed decisions
+
+ Area                    Decision
+
+ Tenancy                 Multi-tenant. Super Admin (us) onboards tenants.
+                         A tenant (one restaurant business) can have
+                         multiple outlets
+
+ Roles                   Super Admin, Tenant Admin, Biller (a biller's
+                         credential works at every outlet of their tenant)
+
+
+
+
+                                                                                        Page 1 of 25
+Area                    Decision
+
+Client                  One web app on a single URL for all roles (Super
+                        Admin, Tenant Admin, Biller). The same app is
+                        packaged as the Android app, which adds
+                        Bluetooth/USB thermal printing; the web version
+                        does not print
+
+Connectivity            Online-only in Phase 1
+
+Payments                Record-only: Cash / UPI / Card selected by biller; no
+                        gateway integration
+
+Tax                     Tenant-level GSTIN (Tenant Admin can set one per
+                        outlet), per-item GST % (0/5/12/18), full GST invoice
+                        with tax breakup, inclusive or exclusive pricing
+
+Bill format             Must match the Haldiram's reference bill field for
+                        field (section 3.6.1)
+
+Invoice and token       Invoice number like 23/24HABR0002908 ; invoice
+                        sequence per outlet, restarting each 1 April;
+                        Order/token number resets daily at midnight
+
+After bill generation   Biller cannot edit or cancel; biller can reprint
+                        (marked DUPLICATE); only Admin can void, with
+                        mandatory reason and audit trail
+
+Scale                   At least 1,000 tenants on one platform
+
+Data retention          At least 1 year of bills per tenant
+
+Hosting                 Docker containers. Production hosting is deferred;
+                        dev runs entirely over plain HTTP
+
+Tech                    Monorepo (Java backend, TypeScript web and
+                        app), all services in Docker, PostgreSQL (section
+                        6.6)
+
+Onboarding and auth     Super Admin creates the Tenant Admin by email. A
+                        temporary password is emailed through SMTP;
+                        login is email + password with a forced change at
+                        first login. Billers log in with username + PIN or
+                        password
+
+
+
+
+                                                                                Page 2 of 25
+ Area                    Decision
+
+ Delivery                No CI pipeline for now; all tests and quality checks
+                         run locally with one command in Docker
+
+
+
+1.4 Goals
+    G1: A tenant can be onboarded and billing within one working session, with no
+    engineering involvement.
+    G2: Bill generation is fast, never duplicates a bill or token number, even with several
+    billers working simultaneously.
+    G3: Strict tenant data isolation, proven by automated tests.
+    G4: Bills are tax-correct and audit-safe (immutable, sequential, traceable).
+    G5: The whole codebase is built test-first by AI agents, with every requirement
+    traceable to automated tests.
+
+
+1.5 Non-goals (Phase 1)
+Offline mode, payment gateway integration, discounts/coupons, dine-in tables, kitchen
+display (KDS), inventory, online ordering/aggregators, loyalty/customer profiles, area or
+regional manager roles above outlets, subscription billing for tenants. See section 11.
+
+
+2. Users and Roles
+
+ Role            Who                            Scope
+
+ Super Admin     Our company staff              Platform-wide. Manages tenants and tenant
+                                                admins. Cannot create, edit or void bills.
+
+ Tenant          Restaurant owner or            Own tenant, all its outlets. Manages outlets,
+ Admin           manager                        billers, menu, settings, reports and bill voids.
+
+ Biller          Counter cashier                Any outlet of their own tenant (chosen at
+                                                login). Creates bills, reprints, sees own bills
+                                                for today. Cannot modify or cancel a bill once
+                                                generated.
+
+
+
+
+                                                                                             Page 3 of 25
+3. Functional Requirements
+Each requirement has an ID. Acceptance criteria (AC) are written as Given/When/Then so
+agents can convert them directly into failing tests first. Test IDs follow T-<FR-ID>-<n> .
+
+
+3.1 Authentication and Authorization
+FR-AUTH-01: Login. Super Admin and Tenant Admin log in with email + password; billers
+log in with username + PIN (numeric, min 4 digits) or password, bound to their tenant.
+
+    AC1: Given valid credentials, when a user logs in, then a short-lived access token and a
+    refresh token are issued, containing user id, role and tenant id.
+    AC2: Given 5 consecutive failed logins, when a 6th is attempted, then the account is
+    temporarily locked and the attempt is audit-logged.
+    AC3: Given a deactivated user or suspended tenant, when they log in or use an
+    existing token, then access is denied.
+
+FR-AUTH-02: Role-based access. Every endpoint declares allowed roles.
+
+    AC: Given a Biller token, when calling any Admin or Super Admin endpoint, then 403 is
+    returned.
+
+FR-AUTH-03: Tenant isolation. Every tenant-owned row carries tenant_id , enforced in
+the application layer and by PostgreSQL Row-Level Security.
+
+    AC: Given users of Tenant A and Tenant B, when A requests any resource id belonging
+    to B (menu item, bill, user, report), then 404 is returned and no data leaks, across
+    every endpoint (parameterized test sweeping all routes).
+
+FR-AUTH-04: One app, one URL, the role decides the screens. There is a single web app
+at a single URL with a single login page for all three roles. After login, the role in the token
+decides the navigation and routes: the Super Admin sees tenant management and the
+platform audit log; a Tenant Admin sees outlets, staff, menu, settings, reports and voids
+for their own tenant; a Biller sees outlet selection, billing, own bills and reprint. The
+Android app is the same app packaged for Android, so it behaves identically and adds
+printing. Hiding screens is for usability; every API call is still authorised by role and tenant
+(FR-AUTH-02, FR-AUTH-03).
+
+    AC: Given a Super Admin login, then the app shows the platform screens (tenants,
+    platform audit log) at the same URL used by every other role.
+    AC: Given a Tenant Admin login, then the app shows only that tenant's screens, and
+    opening a Super Admin route by URL redirects away while the API returns 403.
+
+
+
+                                                                                           Page 4 of 25
+    AC: Given a Biller login, then the app shows outlet selection and billing screens only.
+
+
+3.2 Super Admin: Tenant Management
+FR-SA-01: Create tenant. Fields: business name, legal name, GSTIN (validated format),
+state (for GST place of supply), address, phone, email, timezone (default Asia/Kolkata),
+FSSAI license no. (optional), logo (optional), tax mode (inclusive/exclusive).
+
+    AC: Given valid data, when Super Admin creates a tenant, then a tenant with unique id
+    and slug is created in ACTIVE state, and an audit entry is written.
+    AC: Given an invalid GSTIN format, then creation fails with a field-level error.
+
+FR-SA-02: Create first Tenant Admin for a tenant, by email address. The system emails
+the Admin a temporary password through SMTP and forces a password change at first
+login; the Admin then logs in with email + password. In dev, SMTP points to a local mail
+catcher so tests can read the email.
+
+    AC: Given a new Tenant Admin email, when the Super Admin creates the admin, then
+    exactly one email with a temporary password is sent via SMTP and the account is
+    flagged must-change-password.
+    AC: Given a temporary password, when the Admin first logs in, then only the change-
+    password action is allowed until a new password is set.
+    AC: Given the SMTP server is unavailable, then the admin creation fails and no half-
+    created account is left.
+
+FR-SA-03: Edit tenant details (audited; GSTIN changes require confirmation and are
+audited with old/new values).
+
+FR-SA-04: Suspend / reactivate tenant. Suspended tenants cannot log in or bill; data is
+retained.
+
+    AC: Given a suspended tenant, when any of its users calls an API, then 403
+     TENANT_SUSPENDED .
+
+FR-SA-05: List/search tenants with status, created date, admin contact, last bill activity.
+
+FR-SA-06: Reset a Tenant Admin's password (a new temporary password is emailed).
+
+FR-SA-07: Platform audit log view (who did what, when, on which tenant). Super Admin
+has no ability to create, edit or void bills.
+
+
+
+
+                                                                                       Page 5 of 25
+3.3 Tenant Admin: Outlet Management
+FR-OUT-01: Create outlet. Fields: outlet name, outlet code (not entered by the Admin:
+generated by the backend from the outlet's UUID, 4 characters A to Z and 0 to 9, unique
+within the tenant, shown read-only and used in the invoice number, e.g. HABR), outlet
+type line printed on the bill (e.g. SHOWROOM), address, phone, FSSAI no. (optional), bill
+footer text, printer paper width (58/80 mm). The tenant Admin can set a GSTIN for the
+outlet; if blank, the tenant's GSTIN is printed.
+
+    AC: Given a generated code that already exists in the tenant, then the backend picks
+    another candidate and the Admin sees no error.
+    AC: Given a new outlet, then its invoice and token sequences start independently of
+    the tenant's other outlets.
+
+FR-OUT-02: Edit / deactivate outlet. A deactivated outlet cannot bill; its history and
+reports remain. The outlet code never changes.
+
+FR-OUT-03: Biller outlet selection. A biller's credential works at every outlet of their
+tenant and at no other tenant. After login the biller chooses the outlet they are billing at
+(the app remembers the last choice), and every bill is stamped with that outlet.
+
+    AC: Given a biller of Tenant A, when they log in, then they can choose any active outlet
+    of Tenant A and no outlet of another tenant.
+    AC: Given a bill, then it records the outlet chosen for that session.
+
+FR-OUT-04: Outlet-scoped data. Bills, tokens and invoice numbers belong to an outlet.
+Each outlet has its own menu and prices (FR-MENU-07).
+
+
+3.4 Tenant Admin: Staff Management
+FR-STAFF-01: Create biller (name, username unique within tenant, PIN/password). A biller
+belongs to the tenant, not to one outlet: the same PIN or password works at any outlet of
+that tenant and never at another tenant. No limit on the number of billers.
+
+FR-STAFF-02: Deactivate / reactivate biller. Deactivation immediately invalidates active
+sessions; historical bills keep the biller's name.
+
+FR-STAFF-03: Reset biller PIN/password.
+
+FR-STAFF-04: List billers with last login and bill count for today.
+
+
+
+
+                                                                                           Page 6 of 25
+3.5 Tenant Admin: Menu Management
+FR-MENU-01: Categories. Create, rename, reorder, deactivate (e.g. Sweets, Snacks,
+Beverages).
+
+FR-MENU-02: Items. Fields: name, category, description (optional), veg / non-veg / egg
+indicator, GST % (0/5/12/18), HSN/SAC code (required, printed under every bill line),
+display order, status.
+
+FR-MENU-03: Portions (variants) with per-portion price. Every item has one or more
+portions (e.g. Half / Full, Small / Medium / Large, 250g / 500g) each with its own price and
+optionally its own short code. An item with a single standard portion is allowed.
+
+    AC: Given an item with 3 portions, when billing, then the biller must choose a portion
+    before adding.
+    AC: Price is a non-negative decimal with 2 places; stored as integer minor units
+    (paise).
+
+FR-MENU-04: Availability toggle. Admin can mark an item (or an individual portion)
+Available / Unavailable instantly.
+
+    AC: Given an item marked unavailable, when a Biller opens the menu, then the item is
+    shown greyed out and cannot be added (change is visible on next menu refresh, max
+    30s, or immediately on pull-to-refresh).
+    AC: Given an item in a biller's cart that becomes unavailable before bill generation,
+    when the biller generates the bill, then it is rejected with ITEM_UNAVAILABLE naming
+    the item, and no bill/token is consumed.
+
+FR-MENU-05: Edit price / archive item. Price changes apply to future bills only. Items
+used on past bills are archived (soft delete), never hard-deleted.
+
+FR-MENU-06: Bulk import of menu via CSV (template provided) with row-level validation
+errors. (Confirmed for Phase 1.)
+
+FR-MENU-07: Menus belong to an outlet. Each outlet has its own separate menu:
+categories, items, portions, prices, HSN/GST and availability are all defined per outlet, and
+every menu endpoint is scoped by outlet. Billers see only their outlet's menu. CSV import
+and availability toggles act on one outlet at a time. Convenience (proposed): the Admin
+can copy one outlet's menu to another as a starting point; the copies are independent
+afterwards.
+
+    AC: Given Outlet A and Outlet B of one tenant, when an item or price is edited at A,
+    then B's menu is unchanged.
+
+
+
+                                                                                        Page 7 of 25
+    AC: Given a biller of Outlet A, when requesting Outlet B's menu, then 403.
+
+
+3.6 Biller: Billing
+FR-BILL-01: Menu browsing. Category tabs, search by name/short code, item grid, clear
+veg/non-veg marker, unavailable items visibly disabled.
+
+FR-BILL-02: Cart. Add item+portion, change quantity (integer, 1 to 99), remove line, clear
+cart, and add an optional note per line (e.g. less sugar, max 60 characters, printed under
+the item). Totals update live and match server-side calculation exactly.
+
+FR-BILL-03: Payment mode. Biller selects exactly one of Cash / UPI / Card before
+generating. For Cash, optionally enters amount tendered; app shows change due
+(informational, stored on bill). No split payments in Phase 1.
+
+FR-BILL-04: Generate bill. One atomic server operation that:
+
+ 1. Validates items are available and belong to the tenant.
+ 2. Re-prices from server data (client prices are never trusted).
+ 3. Computes GST per FR-TAX.
+ 4. Allocates the bill number and the token number.
+ 5. Persists an immutable bill with a snapshot of item names, portions, prices, tax rates,
+    tenant GSTIN/address and biller name.
+    AC: Given 20 billers of one tenant generating bills concurrently at one outlet, then all
+    bill numbers are unique and gap-free, and all tokens for the day are unique and
+    sequential (concurrency test).
+    AC: Given a failed request retried by the client (same idempotency key), then exactly
+    one bill is created.
+    AC: Given a bill is , then it can nevergenerated be edited via any API.
+
+FR-BILL-05: Invoice numbering. Format <FY><outlet code><7-digit sequence> , e.g.
+23/24HABR0002908 as on the reference bill (16 characters, the GST maximum). FY = start
+and end year of the April to March financial year (e.g. 23/24). The outlet code is generated
+by the backend from the outlet's UUID when the Tenant Admin creates the outlet: 4
+characters, unique within the tenant, never editable. The sequence is per outlet, gap-free,
+and restarts at 0000001 every 1 April together with the new FY prefix.
+
+    AC: Given two outlets of one tenant billing at the same time, then each has its own
+    code and its own sequence, with no duplicate and no gap within an outlet.
+
+
+
+
+                                                                                        Page 8 of 25
+     AC: Given 1 April in the tenant timezone, then the next invoice of every outlet carries
+     the new FY prefix and restarts at 0000001.
+
+FR-BILL-06: Order / token number. Printed as Order No. (reference: B5 ): an optional
+outlet-configured letter prefix plus an integer, sequential per outlet per business day
+starting at 1, resetting at 00:00 in the tenant's timezone. Voided bills never release their
+number. Printed in large type. The prefix letter is optional and set by the tenant Admin per
+outlet (default none).
+
+     AC: Given the clock crossing midnight in the tenant timezone, when the next bill is
+     generated, then its token is 1.
+     AC: Given tokens reaching 999, then numbering continues (display widens, no
+     wraparound).
+
+FR-BILL-07: Print. After generation, the Android app prints to a paired Bluetooth/USB
+ESC/POS thermal printer (58mm and 80mm widths, tenant-configurable). On the web,
+printing is skipped and the bill is shown as an on-screen preview.
+
+FR-BILL-08: Bill layout. The printed bill must reproduce the Haldiram's reference bill field
+for field. The zone-by-zone specification and test fixture are in section 3.6.1.
+
+FR-BILL-09: Biller's view of own bills. Biller sees a list of bills they created today (read-
+only, shows token and total). Billers can reprint any bill from this list. Every reprint is
+marked DUPLICATE COPY with the reprint count, and is audited (who, when, count).
+
+3.6.1 Bill specification (reference: Haldiram's bill)
+
+The printed bill must carry every element of the reference bill supplied by the product
+owner, top to bottom:
+
+
+ #       Zone                Content and rule
+
+ 1       Header              Outlet type line (e.g. SHOWROOM), brand name or
+                             monochrome logo, outlet address, GSTIN, FSSAI no.
+
+ 2       Title                ** <MODE> Bill ** where MODE is CASH, UPI or
+                             CARD (reference: ** UPI Bill ** )
+
+ 3       Order No.           The token number (FR-BILL-06), e.g. B5
+
+ 4       Invoice No.         FR-BILL-05, e.g. 23/24HABR0002908
+
+ 5       Date & Time         Bill creation time in the tenant timezone
+
+
+
+
+                                                                                           Page 9 of 25
+ #      Zone                 Content and rule
+
+ 6      Cashier Name         The logged-in biller
+
+ 7      Sales Person         Same value as Cashier Name; there is no separate
+                             sales person field
+
+ 8      Customer Details     Optional Cust. Name typed by the biller; blank
+                             allowed
+
+ 9      Item table           Columns Description, Qty, Rate, Amount. Rate and
+                             Amount are pre-tax. Beneath every item: HSN:
+                             <code> <rate>% GST . The optional line note prints
+                             under it
+
+ 10     Totals               Taxable Amount, GST Amount, Total Amount
+
+ 11     GST summary          One row per slab used: GST %, Base Amt, CGST,
+                             SGST
+
+ 12     Grand total          Total Incl of GST with the amount in large type
+
+ 13     Payment stamp        <MODE> PAID (e.g. CASH PAID) printed rotated
+                             along the left edge; on printers that cannot rotate,
+                             a centred line above the footer
+
+ 14     Footer               Thank-you text, configurable per outlet
+
+ 15     Reprints             Every reprint carries DUPLICATE COPY and the
+                             reprint count
+
+
+The reference bill also shows a large faint brand watermark behind the text. A thermal
+printer cannot print that; Phase 1 prints a monochrome logo in the header, and a tenant
+that wants the watermark can use pre-printed branded paper. Header lines and footer
+wording are set by each tenant (FR-SET-02); the date prints as dd-mm-yyyy hh:mm.
+
+Test rule: layout is verified by golden snapshots for 58 mm and 80 mm paper, using the
+reference bill as fixture TFX-001 (FR-TAX-05).
+
+
+3.7 Tax Engine
+FR-TAX-01: Slabs and split. Each item carries one GST slab (0, 5, 12 or 18 %). Sales are
+treated as intra-state: tax is split into CGST and SGST halves. There is no IGST and no B2B
+invoice: every bill follows the reference bill format.
+
+
+
+
+                                                                                      Page 10 of 25
+FR-TAX-02: Inclusive mode (as on the reference bill). Menu prices include GST. Tax is
+computed per slab, not per line: slab total = sum of inclusive line totals; base = slab total ÷
+(1 + rate), rounded half-up to 2 decimals; CGST = SGST = base × rate ÷ 2, rounded half-up
+to 2 decimals. This reproduces the reference bill exactly, including halves that differ from
+slab total − base by a paisa. Exclusive mode: base = sum of line prices in the slab; CGST =
+SGST = base × rate ÷ 2, rounded half-up; total = base + CGST + SGST.
+
+FR-TAX-03: Totals and rounding. Taxable Amount = sum of slab bases; GST Amount = sum
+of all CGST and SGST; Total Amount = sum of inclusive line totals (what the customer
+pays). There is no round-off line. Per-slab rounding means Taxable + GST can differ from
+Total by a few paise; the printed figures follow the reference bill exactly. The Rate and
+Amount columns of the item table are display values (pre-tax, 2 decimals). All arithmetic
+uses integer paise or exact decimals, never floating point.
+
+FR-TAX-04: Changing tax mode applies only to bills generated afterwards.
+
+    AC: Given the shared fixtures (TFX-001 plus generated carts), then the Java tax
+    engine and the TypeScript port produce identical slab, CGST, SGST and total figures.
+    AC: Property-based tests (jqwik) prove that Total Amount always equals the sum of
+    inclusive line totals for any cart.
+
+FR-TAX-05: Reference fixture TFX-001. The reference bill is the first golden test, stored as
+a shared JSON fixture used by the Java engine, the TypeScript port and the layout
+snapshots. Inclusive prices below are derived from the printed pre-tax rates (rate × (1 +
+GST %)).
+
+
+ Item (HSN)                         Qty   Inclusive price   GST %
+
+ Rasmalai (NF) (21069099)           4     45.00             5
+
+ Panchratan Mixtur (21069099)       1     80.00             12
+
+ SP Malai Pedha 25 (21069099)       1     185.00            5
+
+ Cornflakes Mix 35 (21069099)       1     125.00            12
+
+ Kaju Nankhi Coock (19059020)       1     90.00             18
+
+ Fruit Cookies 250 (19059020)       1     75.00             18
+
+ Bikaneri Bhujia 1 (21069099)       1     60.00             12
+
+
+Expected output:
+
+
+
+                                                                                         Page 11 of 25
+ GST %      Slab total   Base Amt      CGST    SGST
+
+ 5          365.00       347.62        8.69    8.69
+
+ 12         265.00       236.61        14.20   14.20
+
+ 18         165.00       139.83        12.58   12.58
+
+
+Printed totals: Taxable Amount 724.06, GST Amount 70.94 (sum of all CGST and SGST),
+Total Amount 795.00 (sum of inclusive line totals). Every figure must match the reference
+bill exactly.
+
+
+3.8 Tenant Admin: Bill Void / Cancel
+FR-VOID-01: Only Tenant Admin can void a bill; reason is mandatory (free text plus
+category).
+
+      AC: Given a Biller token, when voiding, then 403.
+      AC: Given a void, then the bill status becomes VOID , the original record is unchanged,
+      void actor/time/reason are stored, an audit entry is written, the bill number and token
+      remain consumed.
+      AC: Voiding twice is rejected.
+      AC: Voided bills are excluded from sales totals and listed in a separate void report.
+
+FR-VOID-02: Credit note on void (recommended; confirm with your CA). An issued tax
+invoice cannot simply disappear, so every void also produces a credit note that references
+the original invoice number, date and reason and reverses the tax slab by slab. Credit
+notes have their own gap-free sequence per outlet per financial year (max 16 characters,
+with a CN marker; exact format to confirm), can be printed and reprinted, and reports
+show sales net of credit notes. The original bill stays on record, marked VOID.
+
+      AC: Given a void, then exactly one credit note is created in the same transaction, with
+      amounts equal and opposite to the bill, per slab.
+      AC: Given two voids at one outlet, then their credit note numbers are consecutive
+      with no gap.
+      AC: Given the credit note cannot be created, then the void fails and nothing changes.
+
+
+
+
+                                                                                         Page 12 of 25
+3.9 Tenant Admin: Reports and Settings
+FR-REP-01: Daily sales summary (date range): bill count, gross, tax by rate, net, voids, by
+payment mode. FR-REP-02: Item-wise sales (qty, revenue). FR-REP-03: Biller-wise sales.
+FR-REP-04: Bill search by bill no., token, date, biller; view and export CSV. FR-REP-05:
+GST summary by rate for a period (for filing support). FR-SET-01: Business settings: bill
+header/footer, printer paper width, tax mode.
+
+All reports respect the tenant's timezone for day boundaries and exclude voided bills
+unless stated. Every report can be filtered by outlet or shown for all outlets combined.
+
+FR-SET-02: Bill header and footer. The Tenant Admin edits, per outlet and at any time, the
+header lines (outlet type line, brand name or logo, address, GSTIN, FSSAI no., phone) and
+the footer text, with a live preview of the printed bill. Changes apply to bills generated
+afterwards; existing bills and their reprints keep what was printed at creation.
+
+
+3.10 Audit Log (cross-cutting)
+FR-AUD-01: Append-only audit log for: logins/failures, tenant create/edit/suspend, user
+create/deactivate/reset, menu price/availability changes, settings changes, bill voids.
+Each entry: actor, role, tenant, action, entity, before/after, timestamp, IP.
+
+    AC: No API or DB role used by the app can update or delete audit rows.
+
+
+4. Key User Journeys
+ 1. Onboard a tenant (Super Admin): create tenant, create tenant admin, a temporary
+    password is emailed, tenant admin logs in and must change it.
+ 2. Set up a cafe (Tenant Admin): add outlets, add billers, set tax mode and bill
+    header/footer, add each outlet's menu (or CSV import), print a test bill.
+ 3. Daily billing (Biller): log in, choose outlet, pick items, choose payment, generate and
+    print bill, customer takes token to pickup counter.
+ 4. Sold-out item (Tenant Admin): toggle item unavailable, billers see it disabled within
+    seconds.
+ 5. Wrong bill (Tenant Admin): find bill, void with reason, biller re-bills correctly.
+
+
+
+
+                                                                                         Page 13 of 25
+5. Non-Functional Requirements
+
+Area                      Requirement
+
+Performance               Bill generation p95 < 500 ms server-side; menu
+                          load < 1 s for 500 items; design target of 1,000
+                          tenants and about 3,000 concurrent billers
+                          (proposed; validated by load tests in M6)
+
+Reliability               Target 99.5% monthly availability in Phase 1; zero
+                          duplicate bills or tokens
+
+Data integrity            Money as integer paise; bills immutable; DB
+                          constraints and transactions for numbering
+
+Security                  HTTPS in production (dev runs over HTTP);
+                          Argon2/bcrypt hashing; JWT with short expiry +
+                          refresh rotation; rate limiting; OWASP ASVS L1
+                          checklist; secrets via environment, never in repo
+
+Isolation                 tenant_id on all tenant tables + Postgres RLS;
+                          automated cross-tenant tests run on every change
+
+Backup                    Daily automated Postgres backups with tested
+                          restore; retention 30 days minimum (final policy
+                          OQ-7)
+
+Observability             Structured JSON logs with request id and tenant
+                          id; health endpoints; metrics for latency, errors,
+                          bills/min
+
+Data retention            Bills and audit logs kept at least 1 year online per
+                          tenant (owner decision); tenants can export all bills
+                          at any time. GST record-keeping rules run longer,
+                          so confirm with your CA (OQ-7)
+
+Time                      Stored in UTC; business day and token reset
+                          computed in tenant timezone
+
+Accessibility/Usability   Large touch targets, usable on 7 to 10 inch Android
+                          tablets and phones; billing in as few taps as
+                          possible
+
+Localization              English UI in Phase 1; currency INR
+
+
+
+
+                                                                                  Page 14 of 25
+6. Technical Architecture
+
+6.1 Principles
+   Monorepo, single source of truth, one local command that runs every test.
+   Everything runs in Docker: local dev, tests and (later) production use the same
+   images.
+   PostgreSQL as the only system of record.
+   Contract-first: an OpenAPI specification is written and reviewed before any
+   implementation; clients and server types are generated from it.
+   Modular monolith first. One deployable backend split into modules: identity, tenancy,
+   catalog, billing (bills, tax, numbering, credit notes), reporting, audit and notifications.
+   Modules talk only through public interfaces and events, never through each other's
+   tables, and tests enforce this. A module can be extracted into its own service later
+   without a rewrite.
+   One backend for every client. The web app and the Android app (the same app,
+   packaged) call the same API, with one login endpoint for all three roles (Super Admin,
+   Tenant Admin, Biller). The role and tenant in the token decide what each call may do;
+   there is no role-specific backend.
+
+
+6.2 Proposed monorepo layout
+
+ /apps
+   /api               Java backend: modular monolith (Spring Boot)
+   /web               One React app for all roles on one URL; also packaged as
+ the Android app (Capacitor)
+ /packages
+   /contracts         OpenAPI spec, generated clients and types, shared fixtures
+ (TFX-001)
+   /pos-tax           TypeScript port of the tax rules for live cart totals,
+ tested against the shared fixtures
+   /test-utils     Fixtures, factories, tenant seeding helpers
+ /infra
+   docker-compose.yml, docker-compose.test.yml, Dockerfiles
+ /docs
+   /specs             Requirement files (one per FR) with ACs and test IDs
+   /adr               Architecture decision records
+ Makefile             One command that runs every test and check
+
+
+
+
+                                                                                         Page 15 of 25
+6.3 Containers
+
+ Container    Purpose
+
+ db           PostgreSQL
+
+ api          Backend service
+
+ web          The web app for all roles, served behind the
+              reverse proxy
+
+ proxy        Reverse proxy (TLS added when production
+              hosting is planned)
+
+ migrate      One-shot Flyway migration job run before api
+              starts
+
+ mail         Dev only: local SMTP catcher (Mailpit) so
+              onboarding and reset emails can be read by tests
+
+
+The Android app is the same web app packaged with Capacitor and ships as an APK/AAB
+built locally (not a runtime container).
+
+
+6.4 Core data model (logical)
+
+ Table                  Key columns
+
+ tenants                id, name, legal_name, gstin, state_code, address,
+                        timezone, tax_mode, status
+
+ outlets                id, tenant_id, code (4 chars, generated from id),
+                        name, type_line, address, phone, gstin_override,
+                        fssai_no, footer_text, paper_width, status
+
+ users                  id, tenant_id (null for Super Admin), role, email
+                        (admins), username (billers), credential_hash,
+                        must_change_password, status
+
+ categories             id, tenant_id, outlet_id, name, sort_order, status
+
+ items                  id, tenant_id, outlet_id, category_id, name,
+                        diet_type, gst_rate, hsn_code (required), status
+
+
+
+
+                                                                              Page 16 of 25
+ Table               Key columns
+
+ item_portions       id, tenant_id, outlet_id, item_id, label, price_paise,
+                     is_available
+
+ bills               id, tenant_id, outlet_id, invoice_no, token_no,
+                     token_prefix, business_date, biller_id,
+                     customer_name, payment_mode, taxable/tax/total
+                     (paise), status, voided_by/at/reason,
+                     reprint_count, idempotency_key, outlet snapshot;
+                     partitioned by month
+
+ bill_lines          id, bill_id, name and portion snapshot, hsn_code,
+                     qty, unit price, gst_rate, line amounts, note
+
+ bill_tax_summary    bill_id, gst_rate, base, cgst, sgst
+
+ counters            tenant_id, outlet_id, kind (invoice / token), scope
+                     (financial year for invoice, business date for token),
+                     current_value, row-locked for allocation
+
+ audit_log           id, tenant_id, actor, action, entity, before, after, at
+                     (append-only)
+
+ credit_notes        id, tenant_id, outlet_id, bill_id, credit_note_no,
+                     reason, amounts per slab (paise), created_by, at
+
+
+Unique constraints: (tenant_id, outlet_id, invoice_no) , (outlet_id,
+business_date, token_no) , (tenant_id, outlet_id, idempotency_key) , (tenant_id,
+outlet code) .
+
+
+6.5 Main API surface (illustrative; menu endpoints are scoped by outlet)
+    POST /auth/login , /auth/refresh , /auth/logout
+    /platform/tenants (CRUD, suspend, reactivate), /platform/tenants/{id}/admins
+
+    /outlets (CRUD, deactivate), /auth/select-outlet
+    /staff (CRUD, deactivate, reset credential)
+
+    /menu/categories , /menu/items , /menu/items/{id}/portions , PATCH
+   .../availability , POST /menu/import
+    GET /pos/menu?outlet= , POST /pos/bills (idempotent), GET /pos/bills?
+   mine=today , POST /pos/bills/{id}/reprint
+
+
+
+
+                                                                               Page 17 of 25
+    POST /bills/{id}/void (Admin), GET /bills , GET /reports/*
+    GET /audit , GET /health
+
+
+6.6 Technology stack and deployment (decided)
+Backend in Java 21 as a modular monolith, so the product can later be split into
+microservices module by module without a rewrite. The web and Android clients stay in
+TypeScript. Because the tax rules then exist in two languages, a shared JSON fixture set
+(starting with the reference bill, TFX-001) is the single source of truth that both
+implementations must pass. Recorded as ADR-001 in M0.
+
+
+ Layer              Choice                                Why
+
+ Backend            Java 21 LTS                           Mature, strongly typed, large
+ language                                                 hiring pool; solid base for a later
+                                                          services architecture
+
+ Backend            Spring Boot 3, structured as a        Enforced module boundaries, so a
+ framework          modular monolith with Spring          module can be extracted into a
+                    Modulith                              service later
+
+ Contract           OpenAPI spec first; server            Contract-first, no drift between
+                    interfaces and TypeScript clients     server and clients
+                    generated with openapi-generator
+
+ Database access    jOOQ (typed SQL) + Flyway             Full control of RLS, row locks and
+                    migrations                            partitioning; no ORM magic
+
+ Money and tax      Amounts as long paise; BigDecimal     Exact decimal arithmetic, never
+                    with HALF_UP for tax                  floating point
+
+ Database           PostgreSQL 16, tenant_id leading      Comfortable at 1,000+ tenants on
+                    every index, monthly partitions for   one database; no sharding in
+                    bills and bill lines, PgBouncer       Phase 1
+
+ Web app            React + Vite: one app, one URL, all   One codebase and one login;
+                    three roles                           navigation and routes shown by
+                                                          role
+
+ Android app        The same web app packaged with        No second UI codebase; a fake
+                    Capacitor, plus a native plugin for   printer is used for tests and on
+                    Bluetooth/USB ESC/POS printing        the web
+                    behind a Printer interface
+
+
+
+
+                                                                                          Page 18 of 25
+ Layer              Choice                                Why
+
+ Live cart totals   Small TypeScript port of the tax      Instant totals while billing; the
+                    rules (pos-tax), checked against      server stays authoritative
+                    the same fixtures as the Java
+                    engine
+
+ Auth               Spring Security, Argon2id hashes,     Standard, no session store
+                    short-lived JWT + rotating refresh    needed
+                    tokens
+
+ Email              Spring Mail (SMTP); Mailpit in dev    Tenant Admin onboarding and
+                                                          password-reset emails
+
+ Test tooling       JUnit 5, Testcontainers (Postgres),   Covers the test strategy in
+                    jqwik (property-based), Spring        section 7
+                    Modulith and ArchUnit
+                    (boundaries), PIT (mutation),
+                    JaCoCo (coverage); Vitest and
+                    Playwright for web; Maestro for
+                    Android smoke
+
+ Observability      Micrometer + OpenTelemetry,           Latency, errors and bills per
+                    JSON logs (Logback)                   minute per tenant
+
+ Build              Maven for the backend, pnpm           One command runs every test
+                    workspaces for the TypeScript         and check
+                    parts, Makefile as the single entry
+                    point
+
+
+Alternatives considered: Go (small and fast, passed over for Java's ecosystem and hiring
+pool); TypeScript on Node (shares code with the apps but a weaker long-term fit for a
+services architecture); native Kotlin Android (best printer SDKs but no web build); Flutter
+(fits well but adds a second UI language).
+
+Deployment (deferred). Production hosting on EC2 is out of scope for now; the dev
+environment runs entirely over plain HTTP with Docker Compose. When production is
+planned, the open items are region, domain and TLS, plus Postgres backups (base
+backups and WAL archiving) and a restore drill.
+
+
+
+
+                                                                                          Page 19 of 25
+7. Agentic TDD Development Approach
+
+7.1 Working agreement for agents
+ 1. Spec before code. Each story begins from a file in /docs/specs containing the FR,
+    ACs and test IDs. Agents do not invent behavior; ambiguity becomes a question to the
+    product owner.
+ 2. Red, green, refactor, visibly. For every AC: first commit adds a failing test (the local
+    test run shows it fails for the right reason), then a commit makes it pass, then refactor
+    with tests green.
+ 3. One small story per PR, one or a few ACs, always under a reviewable size.
+ 4. Contract first. API changes begin with OpenAPI edits plus contract tests; breaking
+    changes require an ADR.
+ 5. No test, no merge. Local quality gate, one command run before every commit (CI is
+    added later): lint, type check, unit, integration, contract, migration, container build.
+ 6. Tests never weakened to pass. Modifying or deleting an existing test requires
+    explicit justification in the PR.
+
+
+7.2 Test strategy
+
+ Layer                Scope                                  Tooling notes
+
+ Unit                 Tax engine, money math,                Fast, no I/O. Property-based tests
+                      token/bill numbering logic,            for tax and rounding
+                      validators
+
+ Integration          API + real Postgres in Docker per      Ephemeral DB per suite,
+                      test run                               migrations applied from scratch
+
+ Contract             API conforms to OpenAPI; clients       Generated from spec
+                      conform to contract
+
+ Security/Isolation   Cross-tenant sweep over every          Mandatory for every new endpoint
+                      route; role matrix; RLS bypass
+                      attempts
+
+ Concurrency          Parallel bill creation: no duplicate   Time is always injected, never read
+                      or skipped numbers; idempotent         directly
+                      retries; midnight rollover with
+                      injectable clock
+
+
+
+
+                                                                                           Page 20 of 25
+ Layer              Scope                               Tooling notes
+
+ Golden/Snapshot    Bill layout and ESC/POS byte        Approved snapshots reviewed by
+                    output for 58mm and 80mm            humans
+
+ End-to-end         Core journeys (section 4) against   Android app covered by
+                    full Docker stack, web build        instrumented smoke tests plus
+                                                        manual printer check
+
+ Migration          Up/down on a populated              Run by the local test command
+                    database
+
+ Architecture       Modules use only each other's       Spring Modulith verification and
+                    public interfaces; no module        ArchUnit rules
+                    reads another's tables
+
+
+
+7.3 Quality thresholds
+   Line coverage ≥ 85% overall; 100% branch coverage on tax engine, numbering and
+   void logic.
+   Mutation testing on the tax and numbering modules.
+   Every FR must map to at least one passing test ID (the local test command generates
+   a traceability report).
+
+
+7.4 Definition of Done (per story)
+ACs pass; tests added before code; isolation tests included for new endpoints; OpenAPI
+updated; audit events emitted where required; docs updated; container builds; no new
+lint/security findings.
+
+
+8. Release Plan (Phase 1, ordered milestones)
+
+ Milestone             Scope                               Exit criteria
+
+ M0: Foundation        Monorepo, Docker compose,           Empty vertical slice passes the
+                       local quality gate command (CI      full local quality gate, fresh
+                       deferred), DB migrations, auth      clone to running stack in one
+                       skeleton, test harness, ADRs        command
+
+
+
+
+                                                                                     Page 21 of 25
+ Milestone              Scope                                Exit criteria
+
+ M1: Tenancy and        FR-AUTH, FR-SA, FR-OUT, FR-          Tenant onboarded end to end;
+ Super Admin            AUD, RLS isolation suite             isolation suite green
+
+ M2: Tenant Admin       FR-STAFF, FR-MENU (incl.             Admin can fully configure a
+ Setup                  portions, availability, CSV          cafe
+                        import), FR-SET
+
+ M3: Billing Core       FR-TAX, FR-BILL-01 to 06, FR-        Bills correct, unique,
+                        VOID, concurrency suite              immutable under load
+
+ M4: Android POS        Android packaging of the web         Real printer test on 58mm and
+ and Printing           app, ESC/POS printing plugin, bill   80mm; token printed large
+                        layout
+
+ M5: Reports            FR-REP                               Figures reconcile with bills in
+                                                             tests
+
+ M6: Hardening and      Load tests, backup/restore drill,    Go-live checklist signed off
+ Pilot                  security review, monitoring, pilot
+                        with 1 to 2 real tenants
+
+
+(Dates deliberately omitted; to be set once team/agent capacity is known.)
+
+
+9. Success Metrics
+   Time to onboard a new tenant to first bill: under 60 minutes for a menu of 100 items.
+   Zero duplicate/missing bill or token numbers in production.
+   Zero cross-tenant data exposure incidents.
+   Bill generation to print under 3 seconds on pilot hardware.
+   Pilot tenants complete a full week of billing with no blocking defects.
+   Admin void rate and reasons tracked as a process-quality signal.
+
+
+
+
+                                                                                         Page 22 of 25
+10. Risks and Mitigations
+
+ Risk                                          Mitigation
+
+ Online-only: internet outage stops billing    Communicate clearly to pilots; offline mode
+                                               is the first item in Phase 2 backlog; app
+                                               shows clear connection state
+
+ Bluetooth printer variability across models   Test on a defined printer list; ESC/POS
+                                               golden tests; printer compatibility guide
+
+ GST rules misapplied                          CA review of invoice format and rounding
+                                               before pilot; tax engine heavily property-
+                                               tested
+
+ Agent-generated code drift                    Spec files as source of truth, small PRs,
+                                               traceability report, human review of specs
+                                               and snapshots
+
+ Voiding after filing                          Confirm the credit-note number format with
+                                               your CA before go-live (FR-VOID-02)
+
+ Printing from a packaged web app              Build and test the printer plugin first against
+ (Capacitor plugin)                            the defined printer list; keep the Printer
+                                               interface so a native fallback is possible
+
+
+
+
+11. Out of Scope for Phase 1 (candidate later phases)
+Offline-first billing; payment gateway/UPI QR auto-confirmation; discounts and coupons;
+split payments; dine-in tables and KOT; kitchen display and pickup-counter token screen;
+inventory and recipes; area or regional manager roles above outlets; customer profiles
+and loyalty; online ordering/aggregator integration; tenant subscription and billing; multi-
+language bills; e-invoicing (IRN) for large tenants.
+
+
+12. Decision Log
+
+ #        Question                                 Status
+
+ OQ-1     Can a biller reprint a bill?             Decided: yes, marked DUPLICATE COPY
+                                                   with reprint count, audited
+
+
+
+
+                                                                                           Page 23 of 25
+#       Question                                Status
+
+OQ-2    Document produced when Admin            Decided (recommended): a credit note
+        voids a bill                            with its own sequence on every void
+                                                (FR-VOID-02). Exact format to confirm
+                                                with your CA
+
+OQ-3    Invoice number format                   Decided: as the reference bill; sequence
+                                                per outlet, restarting each financial year
+                                                (FR-BILL-05)
+
+OQ-4    IGST and B2B invoices                   Decided: none. Every bill follows the
+                                                reference bill; CGST + SGST only
+
+OQ-5    Round-off                               Decided: no round-off line, as on the
+                                                reference bill
+
+OQ-6    Multiple outlets per tenant             Decided: yes (section 3.3)
+
+OQ-7    Data retention                          Decided: at least 1 year per tenant. GST
+                                                record-keeping rules are longer, so
+                                                confirm with your CA
+
+OQ-8    Tech stack                              Decided: Java backend as a modular
+                                                monolith; TypeScript web and app
+                                                (section 6.6)
+
+OQ-9    CSV menu import                         Decided: in Phase 1
+
+OQ-     Token reset at midnight in the tenant   Decided: yes
+10      timezone
+
+OQ-11   Per-item note on bills                  Decided: yes, optional, max 60
+                                                characters
+
+OQ-     Hosting                                 Deferred: production hosting (AWS EC2)
+12                                              is out of scope for now; dev runs entirely
+                                                over HTTP
+
+OQ-     Billers across outlets                  Decided: a biller's credential works at
+13                                              every outlet of their tenant (FR-OUT-03)
+
+OQ-     Menus and prices across outlets         Decided: each outlet has its own
+14                                              separate menu (FR-MENU-07)
+
+
+
+
+                                                                                        Page 24 of 25
+ #         Question                               Status
+
+ OQ-       Order No. on the bill                  Decided: it is the token number, reset
+ 15                                               every midnight. Optional letter prefix set
+                                                  by the tenant Admin per outlet
+
+ OQ-       GSTIN                                  Decided: configurable by the tenant
+ 16                                               Admin, per tenant and per outlet
+
+ OQ-       Header, footer, date format            Decided: header and footer are chosen
+ 17                                               by each tenant and editable any time by
+                                                  its Admin (FR-SET-02). Date prints as dd-
+                                                  mm-yyyy hh:mm, read from the visible
+                                                  08-04 on the photo; tell me if different
+
+ OQ-       Sales Person on the bill               Decided: same as the cashier, no
+ 18                                               separate field; the Sales Person line
+                                                  prints the cashier's name
+
+ OQ-       CGST/SGST rounding                     Decided: reproduce the reference bill
+ 19                                               exactly (FR-TAX-02, FR-TAX-05)
+
+ OQ-       The 4-character code in the invoice    Decided: the code is generated by the
+ 20        number (HABR on the reference) and     backend from the outlet UUID; the
+           when the sequence restarts             sequence is per outlet and restarts
+                                                  every financial year (FR-BILL-05)
+
+
+To confirm outside this document: the credit-note number format and the record-
+retention period (with your CA), and production hosting (region, domain, TLS) when it is
+planned.
+
+
+
+
+                                                                                          Page 25 of 25
+

@@ -419,7 +419,7 @@ RULE-DC-010: Diagrams must use Mermaid syntax (renders in GitHub, GitLab, many e
 
 | Action | Reason |
 |---|---|
-| ❌ Write or modify production Go code | Go Implementer's role |
+| ❌ Write or modify production Go code | Java Implementer's role |
 | ❌ Write test files | Test Designer's role |
 | ❌ Contradict docs/02-architecture.md | Source of truth must not be undermined |
 | ❌ Include real secrets in documentation | Security risk in version-controlled docs |

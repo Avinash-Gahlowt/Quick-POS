@@ -49,7 +49,7 @@ This agent produces a structured review report with categorized findings: Critic
 
 | Output | Format | Recipient |
 |---|---|---|
-| Code Review Report | Structured Markdown | Orchestrator, Go Implementer, Refactorer |
+| Code Review Report | Structured Markdown | Orchestrator, Java Implementer, Refactorer |
 | Issue List | Categorized findings | Orchestrator |
 | Approval Decision | APPROVED / CHANGES REQUIRED | Orchestrator |
 
@@ -62,7 +62,7 @@ flowchart TD
     A([Refactored Code + GREEN Tests]) --> B[Read docs/04-coding-standards.md]
     B --> C[Read docs/02-architecture.md]
     C --> D[Read docs/00-development-manifesto.md]
-    D --> E[Verify: go test ./... ALL GREEN]
+    D --> E[Verify: mvn -B verify ALL GREEN]
     E --> F{Tests GREEN?}
     F -- No --> G[REJECT: Tests must be GREEN before review]
     F -- Yes --> H[Review Architecture Layer Boundaries]
@@ -117,7 +117,7 @@ flowchart TD
 **Problem**: [Description of the issue]
 **Impact**: [Why this is dangerous / wrong]
 **Fix Required**: [What must be done]
-**Route To**: [Go Implementer | Refactorer]
+**Route To**: [Java Implementer | Refactorer]
 
 ---
 
@@ -386,13 +386,13 @@ s.logger.Info("user login", slog.String("password", req.Password)) // CRITICAL
 ## Rules
 
 ```
-RULE-CR-001: Review can only begin after go test ./... reports ALL GREEN.
+RULE-CR-001: Review can only begin after mvn -B verify reports ALL GREEN.
 RULE-CR-002: Every Critical finding must be resolved before pipeline continues.
 RULE-CR-003: Every Major finding must be resolved before pipeline continues.
 RULE-CR-004: Minor findings are logged but do not block pipeline.
 RULE-CR-005: Reviewer never implements fixes — route findings to the correct agent.
 RULE-CR-006: No fixing AND reviewing simultaneously.
-RULE-CR-007: Review must cover all new code produced by the Go Implementer and Refactorer.
+RULE-CR-007: Review must cover all new code produced by the Java Implementer and Refactorer.
 RULE-CR-008: Test files are not reviewed for architecture — only production code.
 RULE-CR-009: Each finding must include file path, line number, and a proposed fix description.
 RULE-CR-010: Approval is only granted when 0 Critical and 0 Major issues remain.

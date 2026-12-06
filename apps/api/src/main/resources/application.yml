@@ -1,0 +1,49 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: pos-api
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/pos}
+    username: ${DB_USER:pos_app}
+    password: ${DB_PASSWORD:pos_app}
+    hikari:
+      maximum-pool-size: 20
+  flyway:
+    enabled: ${FLYWAY_ENABLED:true}
+    url: ${FLYWAY_URL:${DB_URL:jdbc:postgresql://localhost:5432/pos}}
+    user: ${FLYWAY_USER:postgres}
+    password: ${FLYWAY_PASSWORD:postgres}
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}
+    properties:
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+  jooq:
+    sql-dialect: POSTGRES
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,prometheus
+  endpoint:
+    health:
+      show-details: never
+
+pos:
+  jwt:
+    secret: ${JWT_SECRET:dev-only-change-me-dev-only-change-me-32b}
+    access-minutes: 30
+    refresh-days: 14
+  lock-minutes: 15
+  login-rate-per-minute: 30
+
+logging:
+  config: classpath:logback-spring.xml

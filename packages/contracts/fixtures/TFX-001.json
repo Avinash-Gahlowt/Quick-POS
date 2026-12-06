@@ -1,0 +1,23 @@
+{
+  "id": "TFX-001",
+  "taxMode": "INCLUSIVE",
+  "lines": [
+    {"name":"Rasmalai","hsnCode":"21069099","quantity":4,"inclusiveUnitPricePaise":4500,"gstRate":5},
+    {"name":"Panchratan Mixtur","hsnCode":"21069099","quantity":1,"inclusiveUnitPricePaise":8000,"gstRate":12},
+    {"name":"SP Malai Pedha 25","hsnCode":"21069099","quantity":1,"inclusiveUnitPricePaise":18500,"gstRate":5},
+    {"name":"Cornflakes Mix 35","hsnCode":"21069099","quantity":1,"inclusiveUnitPricePaise":12500,"gstRate":12},
+    {"name":"Kaju Nankhi Coock","hsnCode":"19059020","quantity":1,"inclusiveUnitPricePaise":9000,"gstRate":18},
+    {"name":"Fruit Cookies 250","hsnCode":"19059020","quantity":1,"inclusiveUnitPricePaise":7500,"gstRate":18},
+    {"name":"Bikaneri Bhujia 1","hsnCode":"21069099","quantity":1,"inclusiveUnitPricePaise":6000,"gstRate":12}
+  ],
+  "expected": {
+    "slabs": [
+      {"gstRate":5,"slabTotalPaise":36500,"basePaise":34762,"cgstPaise":869,"sgstPaise":869},
+      {"gstRate":12,"slabTotalPaise":26500,"basePaise":23661,"cgstPaise":1420,"sgstPaise":1420},
+      {"gstRate":18,"slabTotalPaise":16500,"basePaise":13983,"cgstPaise":1258,"sgstPaise":1258}
+    ],
+    "taxableAmountPaise":72406,
+    "gstAmountPaise":7094,
+    "totalAmountPaise":79500
+  }
+}
